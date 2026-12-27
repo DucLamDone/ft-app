@@ -1,0 +1,32 @@
+{
+  "name": "Gia Phả Dòng Họ",
+  "short_name": "Gia Phả",
+  "description": "Ứng dụng Gia Phả điện tử ngoại tuyến — lưu giữ cội nguồn, tra cứu vai vế, lịch giỗ Âm-Dương.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#8B1E1E",
+  "background_color": "#FBF8F1",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

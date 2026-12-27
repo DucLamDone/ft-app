@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Biểu tượng Gia Phả">
+  <defs>
+    <linearGradient id="sealGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9B2323"/>
+      <stop offset="100%" stop-color="#6F1414"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E7C96F"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#B08412"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="108" fill="url(#sealGrad)"/>
+  <rect x="34" y="34" width="444" height="444" rx="80" fill="none" stroke="url(#goldGrad)" stroke-width="10"/>
+  <rect x="52" y="52" width="408" height="408" rx="66" fill="none" stroke="url(#goldGrad)" stroke-width="4" stroke-opacity="0.72"/>
+  <!-- Corner traditional key accents -->
+  <g stroke="url(#goldGrad)" stroke-width="6" fill="none" stroke-linecap="round">
+    <path d="M96 76 H76 V96"/>
+    <path d="M416 76 H436 V96"/>
+    <path d="M96 436 H76 V416"/>
+    <path d="M416 436 H436 V416"/>
+  </g>
+  <!-- Stylized Family Tree / Ancestry Crest -->
+  <g fill="none" stroke="url(#goldGrad)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Trunk & Root -->
+    <path d="M256 142 V366"/>
+    <path d="M188 378 Q256 346 324 378"/>
+    <path d="M214 358 Q256 336 298 358" stroke-width="10"/>
+    <!-- Middle branches -->
+    <path d="M256 266 H166 V294"/>
+    <path d="M256 266 H346 V294"/>
+    <!-- Upper branches -->
+    <path d="M256 206 H204 V228"/>
+    <path d="M256 206 H308 V228"/>
+  </g>
+  <!-- Nodes representing generations -->
+  <g fill="#FBF8F1" stroke="url(#goldGrad)" stroke-width="7">
+    <circle cx="256" cy="128" r="24"/>
+    <circle cx="204" cy="236" r="16"/>
+    <circle cx="308" cy="236" r="16"/>
+    <circle cx="166" cy="306" r="18"/>
+    <circle cx="256" cy="306" r="18"/>
+    <circle cx="346" cy="306" r="18"/>
+  </g>
+  <circle cx="256" cy="128" r="8" fill="#8B1E1E"/>
+</svg>
