@@ -1,5 +1,5 @@
 /* Service Worker — Gia Phả PWA (Offline-First) */
-const CACHE_NAME = 'gia-pha-shell-v8';
+const CACHE_NAME = 'gia-pha-shell-v9';
 const DATA_CACHE_NAME = 'gia-pha-data-v1';
 
 const APP_SHELL = [

@@ -573,12 +573,37 @@
     return '';
   }
 
+  function extractZaloPhone(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/zalo\.me\/g\/|zaloapp\.com\/qr\//i.test(s)) return '';
+    const zaloNumMatch = s.match(/zalo\.me\/(\+?[\d.\-\s]{8,15})/i);
+    const candidate = zaloNumMatch ? zaloNumMatch[1] : (/https?:\/\//i.test(s) ? '' : s);
+    if (!candidate) return '';
+    let digits = candidate.replace(/\D/g, '');
+    if (digits.startsWith('84') && digits.length === 11) {
+      digits = '0' + digits.slice(2);
+    }
+    return digits.length >= 8 && digits.length <= 12 ? digits : '';
+  }
+
   // --- Zalo Suggestion Modal (for viewers) ---
   function openZaloSuggestionModal(member, adminZalo) {
     const saved = (GiaPha.storage && GiaPha.storage.getZaloSender && GiaPha.storage.getZaloSender()) || { name: '', phone: '' };
     const zaloHref = normalizeZaloHref(adminZalo);
     const isZaloGroup = /zalo\.me\/g\//i.test(zaloHref);
-    const zaloBtnLabel = isZaloGroup ? '💬 Mở Nhóm Zalo gia đình' : '💬 Mở Zalo của Admin';
+    const adminPhone = isZaloGroup ? '' : extractZaloPhone(adminZalo);
+    const zaloBtnLabel = isZaloGroup ? '💬 Mở Nhóm Zalo gia đình' : '💬 Nhắn tin Zalo cho Admin';
+
+    const friendWarnHtml =
+      zaloHref && !isZaloGroup
+        ? `<div class="alert-box alert-warn" style="margin-bottom:10px;font-size:0.84rem">` +
+          (adminPhone
+            ? `⚠️ <strong>Chưa kết bạn Zalo với Admin?</strong> Nếu bấm mở Zalo báo không tìm thấy hoặc không nhắn tin được, vui lòng mở app Zalo tìm số <strong><code>${esc(adminPhone)}</code></strong> để <strong>Kết bạn</strong> với Admin trước, rồi dán tin nhắn góp ý gửi nhé!` +
+              `<div style="margin-top:6px"><button type="button" class="btn btn-outline btn-sm" id="zl-copy-admin-phone">📋 Sao chép SĐT Admin (${esc(adminPhone)})</button></div>`
+            : `⚠️ <strong>Chưa kết bạn Zalo với Admin?</strong> Nếu bấm mở Zalo mà không nhắn tin được, vui lòng bấm <strong>Kết bạn</strong> với Admin trên Zalo trước, rồi dán tin nhắn góp ý gửi nhé!`) +
+          `</div>`
+        : '';
 
     const bodyHtml =
       `<div class="alert-box alert-info">Điền thông tin cần sửa hoặc bổ sung cho <strong>${esc(member.fullName)}</strong> (mã <code>${esc(member.id)}</code>), sau đó gửi trực tiếp hoặc sao chép gửi Zalo cho Admin duyệt.</div>` +
@@ -599,6 +624,7 @@
       (zaloHref
         ? `<div class="form-group" style="margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><a class="btn btn-outline btn-sm" id="zl-open-zalo" href="${esc(zaloHref)}" target="_blank" rel="noopener">${zaloBtnLabel}</a><span class="form-hint" style="margin:0">Nếu đã nhập nội dung, bấm mở Zalo sẽ tự sao chép tin nhắn sẵn để bạn dán.</span></div>`
         : '') +
+      friendWarnHtml +
       `<div id="zl-preview-wrap" class="hidden form-group"><label class="form-label">Tin nhắn chuẩn hóa</label><textarea class="form-textarea" id="zl-preview" readonly style="min-height:110px;font-size:0.86rem"></textarea></div>`;
 
     const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -635,6 +661,26 @@
     };
 
     document.getElementById('zl-cancel').addEventListener('click', modal.close);
+    const copyAdminPhoneBtn = document.getElementById('zl-copy-admin-phone');
+    if (copyAdminPhoneBtn && adminPhone) {
+      copyAdminPhoneBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(adminPhone);
+        } catch (e) {
+          const tmp = document.createElement('textarea');
+          tmp.value = adminPhone;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          try {
+            document.execCommand('copy');
+          } catch (_) {}
+          document.body.removeChild(tmp);
+        }
+        showToast('Đã sao chép SĐT Admin (' + adminPhone + ') — hãy dán vào ô Tìm kiếm Zalo để Kết bạn!', 'success');
+      });
+    }
     const openZaloBtn = document.getElementById('zl-open-zalo');
     if (openZaloBtn) {
       openZaloBtn.addEventListener('click', () => {
@@ -1568,6 +1614,7 @@
     openKinshipModal,
     openZaloSuggestionModal,
     normalizeZaloHref,
+    extractZaloPhone,
     openIntegrityModal,
     openQRModal,
     openAdminConfigModal,
