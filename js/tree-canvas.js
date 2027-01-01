@@ -70,7 +70,7 @@
       this.ty = 0;
       this.scale = 1;
       this.minScale = 0.25;
-      this.maxScale = 2.6;
+      this.maxScale = 4.0;
 
       this.pointers = new Map();
       this.dragMoved = false;
@@ -187,7 +187,15 @@
     }
 
     _applyTransform() {
-      this.stage.style.transform = `translate3d(${this.tx}px, ${this.ty}px, 0) scale(${this.scale})`;
+      const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      const rx = Math.round(this.tx * dpr) / dpr;
+      const ry = Math.round(this.ty * dpr) / dpr;
+      const s = Math.round(this.scale * 10000) / 10000;
+      if (Math.abs(s - 1) < 0.001) {
+        this.stage.style.transform = `translate(${rx}px, ${ry}px)`;
+      } else {
+        this.stage.style.transform = `translate(${rx}px, ${ry}px) scale(${s})`;
+      }
     }
 
     setData(data, options) {
@@ -683,53 +691,43 @@
       }
     }
 
-    // --- High-Resolution PNG Export using offscreen Canvas ---
+    // --- Ultra-HD PNG Export using offscreen Canvas (up to 4x DPR, with avatars) ---
     async exportTreePNG() {
       if (!this.layout) this.render();
       const { nodes, edges, badges, width, height } = this.layout;
-      const titleH = 74;
-      const dpr = 2;
+      const titleH = 82;
+      const totalH = height + titleH;
+      const maxDim = 14000;
+      const maxArea = 64000000; // 64 megapixels safe ceiling
+      const scaleByDim = Math.min(maxDim / Math.max(1, width), maxDim / Math.max(1, totalH));
+      const scaleByArea = Math.sqrt(maxArea / Math.max(1, width * totalH));
+      const dpr = Math.max(1.5, Math.min(4, scaleByDim, scaleByArea));
+
       const canvas = document.createElement('canvas');
-      canvas.width = Math.min(8192, Math.ceil(width * dpr));
-      canvas.height = Math.min(8192, Math.ceil((height + titleH) * dpr));
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(totalH * dpr);
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      // Warm parchment background
-      ctx.fillStyle = '#FBF8F1';
-      ctx.fillRect(0, 0, width, height + titleH);
-
-      // Header band
-      ctx.fillStyle = '#8B1E1E';
-      ctx.fillRect(0, 0, width, titleH - 4);
-      ctx.fillStyle = '#D4AF37';
-      ctx.fillRect(0, titleH - 4, width, 4);
-
-      const familyName = (this.data.meta && this.data.meta.familyName) || 'Gia Phả Dòng Họ';
-      const origin = (this.data.meta && this.data.meta.originPlace) || '';
-      ctx.fillStyle = '#FFFDF8';
-      ctx.font = 'bold 24px "Palatino Linotype", Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(familyName, width / 2, 36);
-      if (origin) {
-        ctx.fillStyle = 'rgba(251, 248, 241, 0.85)';
-        ctx.font = '13px -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(origin, width / 2, 56);
-      }
-
-      ctx.save();
-      ctx.translate(0, titleH);
-
-      // Draw SVG connector paths
-      edges.forEach((e) => {
-        ctx.beginPath();
-        const p = new Path2D(e.d);
-        ctx.strokeStyle = e.type === 'marriage' ? '#B8860B' : '#A9967B';
-        ctx.lineWidth = e.type === 'marriage' ? 2.4 : 2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke(p);
-      });
+      // Preload unique avatar images safely (skip failed loads without blocking export)
+      const avatarMap = new Map();
+      await Promise.all(
+        nodes.map((n) => {
+          const src = n.member && n.member.avatar;
+          if (!src) return Promise.resolve();
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              avatarMap.set(n.member.id, img);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = src;
+          });
+        })
+      );
 
       // Helper for rounded rect
       const roundRect = (x, y, w, h, r) => {
@@ -746,7 +744,57 @@
         ctx.closePath();
       };
 
-      // Draw cards
+      // Helper to truncate text cleanly by rendered width
+      const fitText = (text, maxW) => {
+        const s = String(text || '');
+        if (!s || ctx.measureText(s).width <= maxW) return s;
+        let lo = 0;
+        let hi = s.length;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid;
+          else hi = mid - 1;
+        }
+        return lo > 0 ? s.slice(0, lo) + '…' : '';
+      };
+
+      // Warm parchment background
+      ctx.fillStyle = '#FBF8F1';
+      ctx.fillRect(0, 0, width, totalH);
+
+      // Header band
+      ctx.fillStyle = '#8B1E1E';
+      ctx.fillRect(0, 0, width, titleH - 4);
+      ctx.fillStyle = '#D4AF37';
+      ctx.fillRect(0, titleH - 4, width, 4);
+
+      const familyName = (this.data.meta && this.data.meta.familyName) || 'Gia Phả Dòng Họ';
+      const origin = (this.data.meta && this.data.meta.originPlace) || '';
+      ctx.fillStyle = '#FFFDF8';
+      ctx.font = 'bold 26px "Palatino Linotype", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(familyName, width / 2, 38);
+      if (origin) {
+        ctx.fillStyle = 'rgba(251, 248, 241, 0.9)';
+        ctx.font = '13.5px -apple-system, "Segoe UI", sans-serif';
+        ctx.fillText(origin, width / 2, 60);
+      }
+
+      ctx.save();
+      ctx.translate(0, titleH);
+
+      // Draw SVG connector paths
+      edges.forEach((e) => {
+        ctx.beginPath();
+        const p = new Path2D(e.d);
+        ctx.strokeStyle = e.type === 'marriage' ? '#B8860B' : '#A9967B';
+        ctx.lineWidth = e.type === 'marriage' ? 2.4 : 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke(p);
+      });
+
+      // Draw cards with circular HD avatars
       nodes.forEach((n) => {
         const m = n.member;
         roundRect(n.x, n.y, CARD_W, CARD_H, 11);
@@ -760,29 +808,87 @@
         ctx.fillStyle = m.isDeceased ? '#9B8765' : m.gender === 'F' ? '#8E3A51' : '#2C536E';
         ctx.fillRect(n.x + 12, n.y + 1, CARD_W - 24, 3);
 
-        // Text
+        // Circular avatar (36x36) at (n.x + 10, n.y + 12)
+        const avSize = 36;
+        const avX = n.x + 10;
+        const avY = n.y + 14;
+        const avCx = avX + avSize / 2;
+        const avCy = avY + avSize / 2;
+        const avR = avSize / 2;
+        const avImg = avatarMap.get(m.id);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = m.isDeceased ? '#E6DECE' : m.gender === 'F' ? '#F7EAEF' : '#EBF2F7';
+        ctx.fill();
+        ctx.clip();
+
+        if (avImg && avImg.naturalWidth > 0 && avImg.naturalHeight > 0) {
+          // Cover-crop preserving aspect ratio
+          const iw = avImg.naturalWidth;
+          const ih = avImg.naturalHeight;
+          const scale = Math.max(avSize / iw, avSize / ih);
+          const sw = avSize / scale;
+          const sh = avSize / scale;
+          const sx = (iw - sw) / 2;
+          const sy = (ih - sh) / 2;
+          ctx.drawImage(avImg, sx, sy, sw, sh, avX, avY, avSize, avSize);
+        } else {
+          ctx.fillStyle = m.isDeceased ? '#7A6852' : m.gender === 'F' ? '#8E3A51' : '#2C536E';
+          ctx.font = 'bold 14px "Palatino Linotype", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(getInitials(m.fullName), avCx, avCy + 0.5);
+          ctx.textBaseline = 'alphabetic';
+        }
+        ctx.restore();
+
+        // Avatar ring border
+        ctx.beginPath();
+        ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+        ctx.strokeStyle = m.isDeceased ? '#9C8B71' : m.gender === 'F' ? '#8E3A51' : '#2C536E';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Text next to avatar
+        const textX = n.x + 54;
+        const maxTextW = CARD_W - 62;
         ctx.textAlign = 'left';
         ctx.fillStyle = '#8A796D';
-        ctx.font = 'bold 10px -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(n.isRoot ? 'CỤ TỔ • ĐỜI 1' : 'ĐỜI ' + n.gen, n.x + 12, n.y + 21);
+        ctx.font = 'bold 9.5px -apple-system, "Segoe UI", sans-serif';
+        ctx.fillText(n.isRoot ? 'CỤ TỔ • ĐỜI 1' : 'ĐỜI ' + n.gen, textX, n.y + 22);
 
         ctx.fillStyle = '#2A1F1A';
-        ctx.font = 'bold 13.5px -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(m.fullName.length > 21 ? m.fullName.slice(0, 20) + '…' : m.fullName, n.x + 12, n.y + 42);
+        ctx.font = 'bold 12.5px -apple-system, "Segoe UI", sans-serif';
+        ctx.fillText(fitText(m.fullName, maxTextW), textX, n.y + 40);
 
         if (m.alias) {
           ctx.fillStyle = '#66564B';
-          ctx.font = 'italic 11px -apple-system, "Segoe UI", sans-serif';
-          ctx.fillText(m.alias.length > 24 ? m.alias.slice(0, 23) + '…' : m.alias, n.x + 12, n.y + 58);
+          ctx.font = 'italic 10.5px -apple-system, "Segoe UI", sans-serif';
+          ctx.fillText(fitText(m.alias, maxTextW), textX, n.y + 55);
         }
 
+        // Subtle divider before bottom meta row
+        ctx.strokeStyle = 'rgba(139, 117, 94, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(n.x + 10, n.y + 68);
+        ctx.lineTo(n.x + CARD_W - 10, n.y + 68);
+        ctx.stroke();
+
+        // Bottom row: year span & Giỗ lunar date
         ctx.fillStyle = '#5C4C38';
-        ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(formatYearSpan(m), n.x + 12, n.y + 82);
-        if (m.isDeceased && m.deathLunar) {
+        ctx.font = '10.5px -apple-system, "Segoe UI", sans-serif';
+        const hasDeathLunar = Boolean(m.isDeceased && m.deathLunar);
+        const yearMaxW = hasDeathLunar ? CARD_W - 88 : CARD_W - 20;
+        ctx.fillText(fitText(formatYearSpan(m), yearMaxW), n.x + 10, n.y + 84);
+        if (hasDeathLunar) {
           ctx.textAlign = 'right';
           ctx.fillStyle = '#8B1E1E';
-          ctx.fillText('Giỗ ' + m.deathLunar.split(' ')[0], n.x + CARD_W - 10, n.y + 82);
+          ctx.font = 'bold 10.5px -apple-system, "Segoe UI", sans-serif';
+          ctx.fillText('Giỗ ' + m.deathLunar.split(' ')[0], n.x + CARD_W - 10, n.y + 84);
         }
       });
 
@@ -803,14 +909,36 @@
 
       ctx.restore();
 
-      // Trigger PNG download
-      const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'so-do-gia-pha.png';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => document.body.removeChild(a), 300);
+      // Trigger high-resolution PNG download via toBlob (with toDataURL fallback)
+      const triggerHref = (href, revokeAfter) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = 'so-do-gia-pha-hd.png';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          if (a.parentNode) document.body.removeChild(a);
+          if (revokeAfter && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+            URL.revokeObjectURL(href);
+          }
+        }, 15000);
+      };
+
+      await new Promise((resolve) => {
+        if (typeof canvas.toBlob === 'function') {
+          canvas.toBlob((blob) => {
+            if (blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+              triggerHref(URL.createObjectURL(blob), true);
+            } else {
+              triggerHref(canvas.toDataURL('image/png'), false);
+            }
+            resolve();
+          }, 'image/png');
+        } else {
+          triggerHref(canvas.toDataURL('image/png'), false);
+          resolve();
+        }
+      });
       return true;
     }
   }

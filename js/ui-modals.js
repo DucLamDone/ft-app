@@ -32,7 +32,7 @@
     }, 3000);
   }
 
-  // Compress uploaded image via HTML5 Canvas to max 240x240 WebP/JPEG q=0.75
+  // Compress uploaded image via HTML5 Canvas to max 512x512 HD WebP/JPEG q=0.90
   function compressAvatarFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -41,7 +41,7 @@
         const img = new Image();
         img.onerror = () => reject(new Error('File ảnh không hợp lệ.'));
         img.onload = () => {
-          const maxDim = 240;
+          const maxDim = 512;
           let w = img.width;
           let h = img.height;
           if (w > maxDim || h > maxDim) {
@@ -57,10 +57,12 @@
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
-          let out = canvas.toDataURL('image/webp', 0.75);
+          let out = canvas.toDataURL('image/webp', 0.90);
           if (!out || out.indexOf('data:image/webp') !== 0) {
-            out = canvas.toDataURL('image/jpeg', 0.75);
+            out = canvas.toDataURL('image/jpeg', 0.90);
           }
           resolve(out);
         };
@@ -307,7 +309,7 @@
       try {
         avatarData = await compressAvatarFile(file);
         preview.innerHTML = `<img src="${avatarData}" style="width:100%;height:100%;border-radius:50%;object-fit:cover"/>`;
-        showToast('Đã nén ảnh đại diện về ≤240px.', 'success');
+        showToast('Đã tối ưu ảnh chân dung HD (≤512px, sắc nét).', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
