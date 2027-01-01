@@ -546,15 +546,37 @@
     update();
   }
 
+  // --- Zalo URL / Phone Normalizer ---
+  function normalizeZaloHref(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    // 1. Extract explicit http(s):// URL even if user pasted extra text around it
+    const urlMatch = s.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch) {
+      return urlMatch[0].replace(/[.,;!?)]+$/, '');
+    }
+    // 2. Bare zalo.me / zaloapp.com domain without https://
+    const bareMatch = s.match(/(?:zalo\.me|zaloapp\.com)\/[^\s"'<>]+/i);
+    if (bareMatch) {
+      return 'https://' + bareMatch[0].replace(/[.,;!?)]+$/, '');
+    }
+    // 3. Phone number: strip non-digits (removes '+' from +84...), normalize 84xxxxxxxxx -> 0xxxxxxxxx
+    let digits = s.replace(/\D/g, '');
+    if (digits.startsWith('84') && digits.length === 11) {
+      digits = '0' + digits.slice(2);
+    }
+    if (digits.length >= 8) {
+      return 'https://zalo.me/' + digits;
+    }
+    return '';
+  }
+
   // --- Zalo Suggestion Modal (for viewers) ---
   function openZaloSuggestionModal(member, adminZalo) {
     const saved = (GiaPha.storage && GiaPha.storage.getZaloSender && GiaPha.storage.getZaloSender()) || { name: '', phone: '' };
-    const cleanZalo = String(adminZalo || '').trim();
-    const zaloHref = cleanZalo
-      ? /^https?:\/\//i.test(cleanZalo)
-        ? cleanZalo
-        : 'https://zalo.me/' + cleanZalo.replace(/[^\d+]/g, '')
-      : '';
+    const zaloHref = normalizeZaloHref(adminZalo);
+    const isZaloGroup = /zalo\.me\/g\//i.test(zaloHref);
+    const zaloBtnLabel = isZaloGroup ? '💬 Mở Nhóm Zalo gia đình' : '💬 Mở Zalo của Admin';
 
     const bodyHtml =
       `<div class="alert-box alert-info">Điền thông tin cần sửa hoặc bổ sung cho <strong>${esc(member.fullName)}</strong> (mã <code>${esc(member.id)}</code>), sau đó gửi trực tiếp hoặc sao chép gửi Zalo cho Admin duyệt.</div>` +
@@ -573,7 +595,7 @@
       `<div class="form-group"><label class="form-label">Nội dung chi tiết *</label>` +
       `<textarea class="form-textarea" id="zl-msg" placeholder="Ghi rõ thông tin chính xác cần bổ sung..."></textarea></div>` +
       (zaloHref
-        ? `<div class="form-group" style="margin-bottom:8px"><a class="btn btn-outline btn-sm" href="${esc(zaloHref)}" target="_blank" rel="noopener">💬 Mở Zalo của Admin</a></div>`
+        ? `<div class="form-group" style="margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><a class="btn btn-outline btn-sm" id="zl-open-zalo" href="${esc(zaloHref)}" target="_blank" rel="noopener">${zaloBtnLabel}</a><span class="form-hint" style="margin:0">Nếu đã nhập nội dung, bấm mở Zalo sẽ tự sao chép tin nhắn sẵn để bạn dán.</span></div>`
         : '') +
       `<div id="zl-preview-wrap" class="hidden form-group"><label class="form-label">Tin nhắn chuẩn hóa</label><textarea class="form-textarea" id="zl-preview" readonly style="min-height:110px;font-size:0.86rem"></textarea></div>`;
 
@@ -611,6 +633,19 @@
     };
 
     document.getElementById('zl-cancel').addEventListener('click', modal.close);
+    const openZaloBtn = document.getElementById('zl-open-zalo');
+    if (openZaloBtn) {
+      openZaloBtn.addEventListener('click', () => {
+        const msgInput = document.getElementById('zl-msg');
+        if (msgInput && msgInput.value.trim()) {
+          const txt = buildAndSave();
+          if (txt && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(txt).catch(() => {});
+          }
+          showToast('Đã sao chép nội dung — bạn chỉ cần Dán & Gửi trong Zalo!', 'success');
+        }
+      });
+    }
     const shareBtn = document.getElementById('zl-share');
     if (shareBtn) {
       shareBtn.addEventListener('click', async () => {
@@ -886,10 +921,16 @@
   // --- Family Metadata & Phả ký Settings Modal (Admin) ---
   function openFamilyMetaModal(data, onSave) {
     const meta = data.meta || {};
+    const initialHref = normalizeZaloHref(meta.adminZalo || '');
     const bodyHtml =
       `<div class="form-group"><label class="form-label">Tên dòng họ / Tiêu đề Gia phả</label><input class="form-input" id="fm-name" value="${esc(meta.familyName)}"/></div>` +
       `<div class="form-group"><label class="form-label">Quê quán / Nơi phát tích</label><input class="form-input" id="fm-origin" value="${esc(meta.originPlace)}" placeholder="VD: Làng ..., Huyện ..., Tỉnh ..."/></div>` +
-      `<div class="form-group"><label class="form-label">SĐT / Link Zalo Admin (tùy chọn — để người thân liên hệ gửi góp ý)</label><input class="form-input" id="fm-zalo" value="${esc(meta.adminZalo || '')}" placeholder="VD: 0912345678 hoặc https://zalo.me/…"/></div>` +
+      `<div class="form-group"><label class="form-label">Link Nhóm Zalo / Link QR hoặc SĐT Zalo Admin (tùy chọn)</label><input class="form-input" id="fm-zalo" value="${esc(meta.adminZalo || '')}" placeholder="VD: https://zalo.me/g/... hoặc https://zaloapp.com/qr/p/... hoặc 0912345678"/>` +
+      `<div class="form-hint">Khuyên dùng <strong>Link Nhóm Zalo gia đình</strong> (<code>https://zalo.me/g/...</code>) hoặc <strong>Link Mã QR Zalo</strong> (<code>https://zaloapp.com/qr/p/...</code>) vì Zalo trên iPhone đôi khi chặn mở trực tiếp theo SĐT.</div>` +
+      `<div id="fm-zalo-test-wrap" class="${initialHref ? '' : 'hidden'}" style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">` +
+      `<a class="btn btn-outline btn-sm" id="fm-zalo-test" href="${esc(initialHref || '#')}" target="_blank" rel="noopener">Mở thử link Zalo</a>` +
+      `<code id="fm-zalo-preview" style="font-size:0.78rem;word-break:break-all">${esc(initialHref)}</code>` +
+      `</div></div>` +
       `<div class="form-group"><label class="form-label">Mã khóa giao diện (tùy chọn khi KHÔNG mã hóa AES-256)</label><input class="form-input" id="fm-pass" value="${esc(meta.viewerPasscode)}" placeholder="Để trống nếu dùng mã hóa đầu cuối AES-256 hoặc mở tự do"/>` +
       `<div class="form-hint">Để bảo vệ tuyệt đối dữ liệu trên Repo Public, hãy dùng mục <strong>Mã hóa dữ liệu (AES-256-GCM)</strong> trong thanh Admin.</div></div>` +
       `<div class="form-group"><label class="form-label">Nội dung Phả ký</label><textarea class="form-textarea" id="fm-phaky" style="min-height:170px">${esc(meta.phaKy)}</textarea></div>`;
@@ -901,6 +942,24 @@
       `<button type="button" class="btn btn-primary" id="fm-save">Lưu thay đổi</button>`,
       { wide: true }
     );
+    const zaloInput = document.getElementById('fm-zalo');
+    const zaloTestWrap = document.getElementById('fm-zalo-test-wrap');
+    const zaloTestLink = document.getElementById('fm-zalo-test');
+    const zaloPreview = document.getElementById('fm-zalo-preview');
+    const syncZaloPreview = () => {
+      const normalized = normalizeZaloHref(zaloInput.value);
+      if (normalized) {
+        zaloTestWrap.classList.remove('hidden');
+        zaloTestLink.href = normalized;
+        zaloPreview.textContent = normalized;
+      } else {
+        zaloTestWrap.classList.add('hidden');
+        zaloTestLink.href = '#';
+        zaloPreview.textContent = '';
+      }
+    };
+    zaloInput.addEventListener('input', syncZaloPreview);
+
     document.getElementById('fm-cancel').addEventListener('click', modal.close);
     document.getElementById('fm-save').addEventListener('click', () => {
       const name = document.getElementById('fm-name').value.trim();
@@ -908,10 +967,13 @@
         showToast('Tên dòng họ không được để trống.', 'error');
         return;
       }
+      const rawZalo = zaloInput.value.trim();
+      const normZalo = normalizeZaloHref(rawZalo);
+      const savedZalo = /https?:\/\/|zalo\.me|zaloapp\.com/i.test(rawZalo) && normZalo ? normZalo : rawZalo;
       onSave({
         familyName: name,
         originPlace: document.getElementById('fm-origin').value.trim(),
-        adminZalo: document.getElementById('fm-zalo').value.trim(),
+        adminZalo: savedZalo,
         viewerPasscode: document.getElementById('fm-pass').value.trim(),
         phaKy: document.getElementById('fm-phaky').value
       });
@@ -1503,6 +1565,7 @@
     openInstallGuideModal,
     openKinshipModal,
     openZaloSuggestionModal,
+    normalizeZaloHref,
     openIntegrityModal,
     openQRModal,
     openAdminConfigModal,
