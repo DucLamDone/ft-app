@@ -77,9 +77,20 @@
       this.lastPinchDist = null;
       this.lastPinchCenter = null;
 
+      this.supportsZoom =
+        typeof CSS !== 'undefined' &&
+        typeof CSS.supports === 'function' &&
+        CSS.supports('zoom', '1.5');
+      this.committedScale = 1;
+      this._zoomSettleTimer = null;
+
+      this.panEl = document.createElement('div');
+      this.panEl.className = 'tree-pan';
+
       this.stage = document.createElement('div');
       this.stage.className = 'tree-stage';
-      this.viewport.appendChild(this.stage);
+      this.panEl.appendChild(this.stage);
+      this.viewport.appendChild(this.panEl);
 
       this._bindPointerEvents();
     }
@@ -138,6 +149,7 @@
             this.ty = cy - (cy - this.ty) * factor + (center.y - this.lastPinchCenter.y);
             this.scale = nextScale;
             this._applyTransform();
+            this._scheduleCrispZoom(140);
           }
           this.lastPinchDist = dist;
           this.lastPinchCenter = center;
@@ -150,6 +162,7 @@
         if (this.pointers.size < 2) {
           this.lastPinchDist = null;
           this.lastPinchCenter = null;
+          this._commitCrispZoom();
         }
         if (this.pointers.size === 1) {
           const rem = Array.from(this.pointers.values())[0];
@@ -179,6 +192,7 @@
           this.ty = my - (my - this.ty) * factor;
           this.scale = nextScale;
           this._applyTransform();
+          this._scheduleCrispZoom(140);
         },
         { passive: false }
       );
@@ -190,12 +204,39 @@
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       const rx = Math.round(this.tx * dpr) / dpr;
       const ry = Math.round(this.ty * dpr) / dpr;
-      const s = Math.round(this.scale * 10000) / 10000;
-      if (Math.abs(s - 1) < 0.001) {
-        this.stage.style.transform = `translate(${rx}px, ${ry}px)`;
+      const ratio = this.supportsZoom ? this.scale / this.committedScale : this.scale;
+      const r = Math.round(ratio * 10000) / 10000;
+      if (Math.abs(r - 1) < 0.0005) {
+        this.panEl.style.transform = `translate(${rx}px, ${ry}px)`;
       } else {
-        this.stage.style.transform = `translate(${rx}px, ${ry}px) scale(${s})`;
+        this.panEl.style.transform = `translate(${rx}px, ${ry}px) scale(${r})`;
       }
+    }
+
+    _commitCrispZoom() {
+      if (this._zoomSettleTimer) {
+        clearTimeout(this._zoomSettleTimer);
+        this._zoomSettleTimer = null;
+      }
+      if (!this.supportsZoom) {
+        this._applyTransform();
+        return;
+      }
+      if (this.pointers.size >= 2) return;
+      const targetCommitted = this.scale > 1.001 ? Math.round(this.scale * 1000) / 1000 : 1;
+      if (Math.abs(targetCommitted - this.committedScale) > 0.001) {
+        this.committedScale = targetCommitted;
+        this.stage.style.zoom = this.committedScale === 1 ? '' : String(this.committedScale);
+      }
+      this._applyTransform();
+    }
+
+    _scheduleCrispZoom(delayMs) {
+      if (this._zoomSettleTimer) clearTimeout(this._zoomSettleTimer);
+      this._zoomSettleTimer = setTimeout(() => {
+        this._zoomSettleTimer = null;
+        this._commitCrispZoom();
+      }, delayMs || 140);
     }
 
     setData(data, options) {
@@ -587,7 +628,7 @@
       });
 
       this._applyHighlights();
-      this._applyTransform();
+      this._commitCrispZoom();
     }
 
     _applyHighlights() {
@@ -645,7 +686,7 @@
       this.tx = (vpW - this.layout.width * this.scale) / 2;
       const freeY = vpH - this.layout.height * this.scale;
       this.ty = isMobile ? Math.max(pad, Math.min(56, freeY * 0.25)) : Math.max(pad, freeY / 2);
-      this._applyTransform();
+      this._commitCrispZoom();
     }
 
     zoomBy(factor) {
@@ -658,7 +699,7 @@
       this.tx = cx - (cx - this.tx) * realFactor;
       this.ty = cy - (cy - this.ty) * realFactor;
       this.scale = nextScale;
-      this._applyTransform();
+      this._commitCrispZoom();
     }
 
     panToMember(id, flash) {
@@ -679,7 +720,7 @@
       this.scale = Math.max(this.scale, 0.92);
       this.tx = vpW / 2 - (node.x + CARD_W / 2) * this.scale;
       this.ty = vpH / 2 - (node.y + CARD_H / 2) * this.scale;
-      this._applyTransform();
+      this._commitCrispZoom();
 
       if (flash) {
         const card = this.stage.querySelector(`.node-card[data-id="${id}"]`);
@@ -691,17 +732,23 @@
       }
     }
 
-    // --- Ultra-HD PNG Export using offscreen Canvas (up to 4x DPR, with avatars) ---
+    // --- Ultra-HD PNG Export using offscreen Canvas (adaptive iOS/Android/Desktop limits, with avatars) ---
     async exportTreePNG() {
       if (!this.layout) this.render();
       const { nodes, edges, badges, width, height } = this.layout;
       const titleH = 82;
       const totalH = height + titleH;
-      const maxDim = 14000;
-      const maxArea = 64000000; // 64 megapixels safe ceiling
+      const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+      const isIOS =
+        /iPhone|iPad|iPod/i.test(ua) ||
+        (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const maxDim = isIOS ? 4096 : isAndroid ? 8192 : 14000;
+      const maxArea = isIOS ? 16000000 : isAndroid ? 33000000 : 64000000;
+      const maxDpr = isIOS ? 3 : isAndroid ? 3.5 : 4;
       const scaleByDim = Math.min(maxDim / Math.max(1, width), maxDim / Math.max(1, totalH));
       const scaleByArea = Math.sqrt(maxArea / Math.max(1, width * totalH));
-      const dpr = Math.max(1.5, Math.min(4, scaleByDim, scaleByArea));
+      const dpr = Math.max(1, Math.min(maxDpr, scaleByDim, scaleByArea));
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(width * dpr);

@@ -635,11 +635,17 @@ a:hover {
   cursor: grabbing;
 }
 
-.tree-stage {
+.tree-pan {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+.tree-stage {
+  position: relative;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 .tree-svg {
