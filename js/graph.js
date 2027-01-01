@@ -58,6 +58,9 @@
         mapUrl: String(tomb.mapUrl || '').trim()
       },
       tags,
+      phone: String(input.phone || '').trim(),
+      zalo: String(input.zalo || '').trim(),
+      facebook: String(input.facebook || '').trim(),
       albumUrl: String(input.albumUrl || '').trim(),
       notes: String(input.notes || '').trim()
     };
@@ -927,6 +930,9 @@
         deathLunar: m.deathLunar,
         tombLocation: m.tombLocation,
         tags: m.tags,
+        phone: m.phone || '',
+        zalo: m.zalo || '',
+        facebook: m.facebook || '',
         albumUrl: m.albumUrl,
         notes: m.notes
       });

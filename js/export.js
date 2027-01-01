@@ -93,6 +93,9 @@
     'tombAddress',
     'tombMapUrl',
     'tags',
+    'phone',
+    'zalo',
+    'facebook',
     'albumUrl',
     'notes'
   ];
@@ -181,6 +184,9 @@
         (m.tombLocation && m.tombLocation.address) || '',
         (m.tombLocation && m.tombLocation.mapUrl) || '',
         Array.isArray(m.tags) ? m.tags.join('; ') : '',
+        m.phone || '',
+        m.zalo || '',
+        m.facebook || '',
         m.albumUrl || '',
         m.notes || ''
       ];
@@ -198,9 +204,9 @@
   function exportCSVTemplate() {
     const sample = [
       CSV_HEADERS.join(','),
-      'm_001,Nguyễn Văn Tổ,Cụ Tổ,M,1920,Canh Thân,1,,15/08 Canh Dần,,,,,Nghĩa trang quê nhà,https://www.google.com/maps?q=21.0285,105.8542,Chi trưởng; Người có công,,Cụ khởi tổ dòng họ',
-      'm_002,Trần Thị Cả,,F,1924,Giáp Tý,1,,12/03 Ất Dậu,,m_001,1,Vợ cả,,,,,Bà cả',
-      'm_003,Nguyễn Văn Trưởng,,M,1948,Mậu Tý,0,,,m_001:1,,,,Chi trưởng,,,Trưởng nam'
+      'm_001,Nguyễn Văn Tổ,Cụ Tổ,M,1920,Canh Thân,1,,15/08 Canh Dần,,,,,Nghĩa trang quê nhà,"https://www.google.com/maps?q=21.0285,105.8542",Chi trưởng; Người có công,,,,,Cụ khởi tổ dòng họ',
+      'm_002,Trần Thị Cả,,F,1924,Giáp Tý,1,,12/03 Ất Dậu,,m_001,1,Vợ cả,,,,,,,,Bà cả',
+      'm_003,Nguyễn Văn Trưởng,,M,1948,Mậu Tý,0,,,m_001:1,,,,,,Chi trưởng,0912345678,0912345678,https://facebook.com/nguyenvantruong,,Trưởng nam'
     ];
     triggerDownload('\uFEFF' + sample.join('\r\n') + '\r\n', 'mau-nhap-gia-pha.csv', 'text/csv;charset=utf-8');
   }
@@ -246,6 +252,9 @@
           mapUrl: get('tombMapUrl')
         },
         tags,
+        phone: get('phone'),
+        zalo: get('zalo'),
+        facebook: get('facebook'),
         albumUrl: get('albumUrl'),
         notes: get('notes')
       };

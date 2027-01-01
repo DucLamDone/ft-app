@@ -220,6 +220,20 @@
       `<label class="form-label" for="mf-tomb-url">Link Google Maps phần mộ</label>` +
       `<input class="form-input" id="mf-tomb-url" type="url" value="${esc(existing && existing.tombLocation && existing.tombLocation.mapUrl)}" placeholder="https://maps.google.com/?q=…"/>` +
       `</div></div>` +
+      `<div id="mf-contact-fields" class="${existing && existing.isDeceased ? 'hidden' : ''}">` +
+      `<div class="form-row">` +
+      `<div class="form-group">` +
+      `<label class="form-label" for="mf-phone">Số điện thoại</label>` +
+      `<input class="form-input" id="mf-phone" type="tel" value="${esc(existing && existing.phone)}" placeholder="VD: 0912 345 678"/>` +
+      `</div>` +
+      `<div class="form-group">` +
+      `<label class="form-label" for="mf-zalo" style="display:flex;align-items:center;justify-content:space-between;gap:6px"><span>Zalo (SĐT hoặc link QR)</span><button type="button" class="btn btn-ghost btn-sm" id="mf-zalo-copy-phone" style="min-height:22px;padding:0 6px;font-size:0.74rem">Dùng SĐT</button></label>` +
+      `<input class="form-input" id="mf-zalo" type="text" value="${esc(existing && existing.zalo)}" placeholder="VD: 0912345678 hoặc https://zaloapp.com/qr/p/…"/>` +
+      `</div></div>` +
+      `<div class="form-group">` +
+      `<label class="form-label" for="mf-facebook">Facebook (Link trang cá nhân / tên tài khoản)</label>` +
+      `<input class="form-input" id="mf-facebook" type="text" value="${esc(existing && existing.facebook)}" placeholder="VD: https://facebook.com/... hoặc username"/>` +
+      `</div></div>` +
       `<div class="form-group">` +
       `<label class="form-label" for="mf-tags">Nhãn phân loại (cách nhau bằng dấu phẩy)</label>` +
       `<input class="form-input" id="mf-tags" type="text" value="${esc(existing && existing.tags ? existing.tags.join(', ') : '')}" placeholder="Chi trưởng, Đích tôn..."/>` +
@@ -272,12 +286,31 @@
       }
     });
 
-    // Toggle death fields
+    // Toggle death & contact fields
     const decCheck = document.getElementById('mf-deceased');
     const decBox = document.getElementById('mf-death-fields');
+    const contactBox = document.getElementById('mf-contact-fields');
     decCheck.addEventListener('change', () => {
       decBox.classList.toggle('hidden', !decCheck.checked);
+      if (contactBox) contactBox.classList.toggle('hidden', decCheck.checked);
     });
+
+    const phoneEl = document.getElementById('mf-phone');
+    const zaloEl = document.getElementById('mf-zalo');
+    const fbEl = document.getElementById('mf-facebook');
+    const zaloCopyPhoneBtn = document.getElementById('mf-zalo-copy-phone');
+    if (zaloCopyPhoneBtn) {
+      zaloCopyPhoneBtn.addEventListener('click', () => {
+        const p = phoneEl.value.trim();
+        if (!p) {
+          showToast('Vui lòng nhập Số điện thoại trước.', 'error');
+          phoneEl.focus();
+          return;
+        }
+        zaloEl.value = p;
+        showToast('Đã điền SĐT vào ô Zalo.', 'success');
+      });
+    }
 
     // Tag presets
     const tagsInput = document.getElementById('mf-tags');
@@ -328,6 +361,13 @@
         document.getElementById('mf-name').focus();
         return;
       }
+      const rawZaloVal = zaloEl.value.trim();
+      const normZaloVal = normalizeZaloHref(rawZaloVal);
+      const savedZaloVal = /https?:\/\/|zalo\.me|zaloapp\.com/i.test(rawZaloVal) && normZaloVal ? normZaloVal : rawZaloVal;
+      const rawFbVal = fbEl.value.trim();
+      const normFbVal = normalizeFacebookHref(rawFbVal);
+      const savedFbVal = /https?:\/\/|facebook\.com|fb\.com/i.test(rawFbVal) && normFbVal ? normFbVal : rawFbVal;
+
       const payload = {
         fullName,
         alias: document.getElementById('mf-alias').value.trim(),
@@ -346,6 +386,9 @@
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
+        phone: phoneEl.value.trim(),
+        zalo: savedZaloVal,
+        facebook: savedFbVal,
         albumUrl: document.getElementById('mf-album').value.trim(),
         notes: document.getElementById('mf-notes').value.trim()
       };
@@ -367,11 +410,15 @@
         deathLunarEl.value = '';
         document.getElementById('mf-tomb-addr').value = '';
         document.getElementById('mf-tomb-url').value = '';
+        phoneEl.value = '';
+        zaloEl.value = '';
+        fbEl.value = '';
         document.getElementById('mf-album').value = '';
         document.getElementById('mf-notes').value = '';
         tagsInput.value = '';
         decCheck.checked = false;
         decBox.classList.add('hidden');
+        if (contactBox) contactBox.classList.remove('hidden');
         avatarData = '';
         preview.innerHTML = '?';
         fileInput.value = '';
@@ -587,6 +634,20 @@
     return digits.length >= 8 && digits.length <= 12 ? digits : '';
   }
 
+  function normalizeFacebookHref(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const urlMatch = s.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch) return urlMatch[0].replace(/[.,;!?)]+$/, '');
+    const bareMatch = s.match(/(?:(?:www\.|m\.)?facebook\.com|fb\.com)\/[^\s"'<>]+/i);
+    if (bareMatch) return 'https://' + bareMatch[0].replace(/[.,;!?)]+$/, '');
+    const handle = s.replace(/^@/, '');
+    if (/^[A-Za-z0-9._-]{3,80}$/.test(handle)) {
+      return 'https://www.facebook.com/' + handle;
+    }
+    return '';
+  }
+
   // --- Zalo Suggestion Modal (for viewers) ---
   function openZaloSuggestionModal(member, adminZalo) {
     const saved = (GiaPha.storage && GiaPha.storage.getZaloSender && GiaPha.storage.getZaloSender()) || { name: '', phone: '' };
@@ -615,6 +676,7 @@
       `<select class="form-select" id="zl-field">` +
       `<option>Cập nhật ngày sinh / ngày giỗ</option>` +
       `<option>Thêm con cháu / vợ chồng</option>` +
+      `<option>Cập nhật SĐT / Zalo / Facebook</option>` +
       `<option>Cập nhật nơi an táng / tọa độ mộ</option>` +
       `<option>Sửa họ tên / tiểu sử</option>` +
       `<option>Gửi ảnh đại diện / Album</option>` +
@@ -1615,6 +1677,7 @@
     openZaloSuggestionModal,
     normalizeZaloHref,
     extractZaloPhone,
+    normalizeFacebookHref,
     openIntegrityModal,
     openQRModal,
     openAdminConfigModal,

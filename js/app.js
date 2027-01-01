@@ -1022,6 +1022,35 @@
             : '')
         : '') +
       `</dl></div>` +
+      (() => {
+        const rawPhone = String(m.phone || '').trim();
+        const cleanTel = rawPhone.replace(/[^\d+]/g, '');
+        const memberZaloHref = modals.normalizeZaloHref ? modals.normalizeZaloHref(m.zalo) : '';
+        const memberZaloPhone = modals.extractZaloPhone ? modals.extractZaloPhone(m.zalo) : '';
+        const memberFbHref = modals.normalizeFacebookHref ? modals.normalizeFacebookHref(m.facebook) : '';
+        if (!rawPhone && !memberZaloHref && !memberFbHref) return '';
+        const fbLabel = (() => {
+          const rawFb = String(m.facebook || '').trim();
+          if (!rawFb) return '';
+          if (/^https?:\/\//i.test(rawFb)) {
+            const cleaned = rawFb.replace(/^https?:\/\/(?:www\.|m\.)?(?:facebook\.com|fb\.com)\/?/i, '').replace(/\/+$/, '');
+            return cleaned && cleaned.length <= 32 ? cleaned : 'Trang cá nhân';
+          }
+          return rawFb.length <= 32 ? rawFb : 'Trang cá nhân';
+        })();
+        return (
+          `<div class="detail-section"><h4 class="detail-section-title">Thông tin liên hệ</h4><dl class="detail-kv">` +
+          (rawPhone ? `<dt>Điện thoại</dt><dd><a href="tel:${esc(cleanTel)}" style="color:var(--crimson);font-weight:600">${esc(rawPhone)}</a></dd>` : '') +
+          (memberZaloHref ? `<dt>Zalo</dt><dd><a href="${esc(memberZaloHref)}" target="_blank" rel="noopener" style="color:var(--crimson);font-weight:600">${esc(memberZaloPhone || 'Mở trang Zalo')}</a></dd>` : '') +
+          (memberFbHref ? `<dt>Facebook</dt><dd><a href="${esc(memberFbHref)}" target="_blank" rel="noopener" style="color:var(--crimson);font-weight:600">${esc(fbLabel || 'Trang cá nhân')}</a></dd>` : '') +
+          `</dl><div class="action-grid" style="margin-top:8px">` +
+          (cleanTel ? `<a class="btn btn-outline btn-sm" href="tel:${esc(cleanTel)}">📞 Gọi điện</a>` : '') +
+          (cleanTel ? `<button type="button" class="btn btn-outline btn-sm" id="d-act-copy-phone">📋 Copy SĐT</button>` : '') +
+          (memberZaloHref ? `<a class="btn btn-outline btn-sm" href="${esc(memberZaloHref)}" target="_blank" rel="noopener">💬 Zalo</a>` : '') +
+          (memberFbHref ? `<a class="btn btn-outline btn-sm" href="${esc(memberFbHref)}" target="_blank" rel="noopener">📘 Facebook</a>` : '') +
+          `</div></div>`
+        );
+      })() +
       (m.notes
         ? `<div class="detail-section"><h4 class="detail-section-title">Tiểu sử & Ghi chú</h4><div style="font-size:0.9rem;white-space:pre-line">${esc(m.notes)}</div></div>`
         : '') +
@@ -1168,6 +1197,29 @@
     document.getElementById('d-act-zalo').addEventListener('click', () => {
       modals.openZaloSuggestionModal(m, state.data.meta.adminZalo);
     });
+
+    const copyPhoneBtn = document.getElementById('d-act-copy-phone');
+    if (copyPhoneBtn) {
+      copyPhoneBtn.addEventListener('click', async () => {
+        const phoneStr = String(m.phone || '').trim();
+        if (!phoneStr) return;
+        try {
+          await navigator.clipboard.writeText(phoneStr);
+        } catch (e) {
+          const tmp = document.createElement('textarea');
+          tmp.value = phoneStr;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          try {
+            document.execCommand('copy');
+          } catch (_) {}
+          document.body.removeChild(tmp);
+        }
+        modals.showToast('Đã sao chép SĐT: ' + phoneStr, 'success');
+      });
+    }
 
     // Admin actions
     if (state.isAdmin) {
@@ -1322,11 +1374,17 @@
         return;
       }
       const gens = graph.computeGenerations(state.data);
+      const qDigits = raw.replace(/\D/g, '');
       const matches = Object.values(state.data.members || {}).filter((m) => {
+        const pRaw = String(m.phone || '');
+        const pDigits = pRaw.replace(/\D/g, '');
+        const zDigits = String(m.zalo || '').replace(/\D/g, '');
         return (
           normalizeVietnamese(m.fullName).includes(q) ||
           normalizeVietnamese(m.alias).includes(q) ||
-          normalizeVietnamese(m.id).includes(q)
+          normalizeVietnamese(m.id).includes(q) ||
+          (pRaw && normalizeVietnamese(pRaw).includes(q)) ||
+          (qDigits.length >= 3 && (pDigits.includes(qDigits) || zDigits.includes(qDigits)))
         );
       });
 
